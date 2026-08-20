@@ -125,6 +125,35 @@ pause
 > - `--n-gpu-layers 99` — 全量 GPU 卸载
 > - `--jinja` + `--chat-template-file` — 使用增强版 Jinja 模板
 
+triattention参数：
+
+```bash
+llama-server.exe -m YourModel.gguf -c 32768 -ngl 99 --port 8080 \
+  --triattention-stats model.triattention \
+  --triattention-budget 4096 \
+  --triattention-window 256 \
+  --triattention-log
+```
+
+### CLI flags
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `--triattention-stats <file>` | *(none)* | Calibration file — **required to enable TriAttention** |
+| `--triattention-budget <n>` | `512` | Maximum KV tokens to retain after each prune |
+| `--triattention-window <n>` | `64` | Most-recent N tokens always protected from eviction |
+| `--triattention-trigger <mode>` | `slack` | When to prune: `slack` (budget+window), `interval`, `fill` |
+| `--triattention-log` | off | Print a line for each prune event |
+| `--triattention-no-protect-prefill` | off | Allow evicting prompt (prefill) tokens |
+
+### How it works
+
+1. When occupied KV cells exceed `budget + window` (SLACK mode), a prune is triggered
+2. The most recent `window` positions and all prefix/prompt tokens are protected
+3. For each sampled `(layer, head)` pair, key vectors are read from the KV cache, RoPE rotation is inverted, and a geometric offset score is computed on the GPU
+4. The top-`budget` tokens by importance score are kept; the rest are evicted
+5. Position gaps left by evicted tokens are harmless — RoPE handles non-contiguous positions natively
+
 ---
 
 ## 3.6_chat_template-v10.jinja — Qwen 3.6 的超级优化模板
